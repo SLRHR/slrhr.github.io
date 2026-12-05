@@ -424,8 +424,8 @@ html:has(#bounty:target) main > .section{content-visibility:visible}
     <div class="hero-copy-block">
       <div class="hero-kicker eyebrow reveal">I'm security researcher</div>
       <h1 class="hero-name" aria-label="Song Hyeongrok">
-        <span class="hero-line"><span id="type-song" data-type-text="SONG"></span></span>
-        <span class="hero-line"><span id="type-hyeongrok" class="outline" data-type-text="HYEONGROK"></span></span>
+        <span class="hero-line"><span id="type-song" data-type-text="SONG">SONG</span></span>
+        <span class="hero-line"><span id="type-hyeongrok" class="outline" data-type-text="HYEONGROK">HYEONGROK</span></span>
       </h1>
     </div>
 
@@ -674,6 +674,17 @@ html:has(#bounty:target) main > .section{content-visibility:visible}
     }
   };
   typeSequence();
+  const alignResearchSection = () => {
+    if (location.hash !== '#bounty') return;
+    requestAnimationFrame(() => {
+      if (location.hash === '#bounty') {
+        q('#bounty')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    });
+  };
+  if (document.readyState === 'complete') alignResearchSection();
+  else window.addEventListener('load', alignResearchSection, { once: true });
+  window.addEventListener('hashchange', alignResearchSection);
 
 
   
