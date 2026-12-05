@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="description" content="OroCommerce 7.0.4 로그인 중 다른 고객의 체크아웃을 넘겨받을 수 있던 문제와 수정 코드를 비교한 기록">
+  <title>OroCommerce VER 7.0.4 — SLHR</title>
+  <link rel="stylesheet" href="styles.css?v=20261116-vscode">
+</head>
+<body class="blog-page bounty-note oro-note">
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="index.html">SLHR/<b>ARCHIVE</b></a>
+    <nav class="nav" aria-label="문서 이동"><a href="index.html#bounty">Security Vulnerability Research</a></nav>
+    <div class="header-meta">OROCOMMERCE / 7.0.4</div>
+  </div>
+</header>
+<main class="blog-shell">
+  <a class="blog-back" href="index.html#bounty">← Security Vulnerability Research</a>
+  <article class="blog-article">
+    <header class="blog-heading">
+      <div class="blog-label">01 / Security Vulnerability Research · 2026.08.13</div>
+      <h1>OroCommerce VER 7.0.4</h1>
+      <p>로그인 과정에서 발생하는 Checkout 소유권 검증 우회</p>
+    </header>
+    <dl class="blog-properties">
+      <div><dt>대상</dt><dd>OroCommerce 7.0.4</dd></div>
+      <div><dt>유형</dt><dd>CWE-639 · CWE-863 / 객체 단위 권한 검사</dd></div>
+      <div><dt>CVSS 4.0</dt><dd>6.1 · Medium (자체 평가)</dd></div>
+      <div><dt>상태</dt><dd>공개 수정 코드 확인 · CVE 미발급</dd></div>
+    </dl>
+
+    <section class="blog-section">
+      <h2>로그인 전후의 소유권 변경에 주목했다</h2>
+      <p>OroCommerce의 소스 코드를 읽으면서 로그인 전후에 사용자 데이터가 어떻게 이어지는지 살펴봤다. 게스트가 로그인해도 진행하던 Checkout은 이어져야 한다. 그러려면 로그인 전에는 방문자에게 묶여 있던 Checkout을 로그인한 계정 쪽으로 넘겨야 한다.</p>
+      <p>그 부분을 읽다가 “지금 넘기려는 Checkout이 정말 이 방문자의 것인지는 어디에서 확인하지?”라는 의문이 들었다. 페이지 접근을 막는 코드보다 먼저, 그 코드가 판단에 쓰는 소유자 정보가 언제 바뀌는지 따라갔다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>Checkout을 조회한 다음 어디서 권한을 확인할까</h2>
+      <p><code>LoginOnCheckoutListener</code>의 <code>getGuestCheckoutId()</code>에서 시작해 <code>CheckoutManager</code>까지 읽었다. 7.0.4에서는 Checkout을 찾지 못하면 중단했다. 객체를 찾은 경우에는 소유권 이전을 담당하는 코드로 넘어갔는데, 그 사이에 기존 소유자나 현재 방문자와의 관계를 확인하는 조건을 찾지 못했다.</p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>LoginOnCheckoutListener.php / 7.0.4 검사 요약</span><span class="code-lang">TEXT</span></div>
+        <pre><code><span class="code-key">객체 조회</span>  Checkout이 없으면 종료
+<span class="code-bad">이전 승인</span>  기존 소유자나 현재 방문자와의 관계를 확인하지 않음</code></pre>
+      </div>
+      <p><code>customerUser</code>와 <code>customer</code>는 이후 접근 권한을 판단하는 데 쓰이는 필드다. 두 필드가 바뀌면 페이지의 접근 제어 코드가 그대로여도 같은 요청에 내리는 판단이 달라질 수 있었다. 로그인 요청의 CSRF 토큰으로 확인할 수 있는 범위도 요청 검증까지다. 그 토큰으로 Checkout의 소유자를 확인할 수는 없다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>Git 이력에서 빠진 조건을 찾았다</h2>
+      <p>앞선 버전에서는 어떻게 처리했는지 Git 이력을 찾아봤다. 로그인 리다이렉션을 리팩터링한 <code>b9ee1cd</code>에서, 이미 고객 사용자나 고객에 연결된 Checkout을 거절하던 조건이 삭제된 것을 확인했다. <a class="blog-inline-link" href="https://github.com/oroinc/orocommerce/commit/b9ee1cd4508d624ca3c7308438156e99d410b170" target="_blank" rel="noopener noreferrer">로그인 리팩터링 커밋 ↗</a></p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>b9ee1cd / 리팩터링 이전의 중단 조건</span><span class="code-lang">PHP</span></div>
+        <pre><code><span class="code-key">if</span> (!$checkout || $checkout-&gt;getCustomerUser() || $checkout-&gt;getCustomer()) {
+    
+    <span class="code-key">return</span>;
+}</code></pre>
+      </div>
+      <p>조건 하나가 빠진 것만으로는 결론을 내리기 어려웠다. 다른 경로에서 검증할 수도 있어서, 실제로 두 고객 사이의 접근 권한이 달라지는지 확인했다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>서로 다른 두 고객으로 확인했다</h2>
+      <p>Docker로 OroCommerce 7.0.4를 띄우고 서로 다른 고객에 속한 일반 계정 A와 B를 만들었다. A의 Shopping List와 Checkout은 쇼핑몰과 공식 프런트엔드 API를 통해 만들었다. DB에 테스트 데이터를 직접 넣으면 실제 사용 흐름에서 만들어지는 관계를 빠뜨릴 수 있다고 봤다.</p>
+      <p>먼저 B가 A의 Checkout을 직접 열었을 때 <code>403</code>이 나왔다. 페이지의 권한 검사가 이 상태에서는 제대로 동작한다는 기준을 잡고 나서 로그인 시점의 이전 동작을 확인했다. 로그인 뒤 B가 볼 수 있게 된 새 Checkout에는 A가 담은 상품의 SKU가 표시됐다.</p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>로컬 7.0.4 관찰 결과</span><span class="code-lang">LOG</span></div>
+        <pre><code><span class="code-key">BEFORE</span>  B가 A의 원래 Checkout을 열었을 때       403
+<span class="code-key">AFTER</span>   B가 새 Checkout을 열었을 때             200
+        A가 원래 Checkout을 열었을 때           404
+        A가 새 Checkout을 열었을 때             403
+<span class="code-good">DB</span>      원래 Checkout 삭제
+        새 Checkout 소유자 B · 원본 Shopping List 소유자 A</code></pre>
+      </div>
+      <p>PostgreSQL을 읽기 전용으로 조회해 화면에서 본 결과를 대조했다. 원래 Checkout은 삭제됐고 새 Checkout에는 B의 고객 사용자와 고객이 기록돼 있었다. 출처인 Shopping List는 여전히 A의 소유였다. 새 Docker 환경과 PostgreSQL 볼륨에서도 같은 현상을 확인했다.</p>
+      <p>대조 실험에서는 B 자신의 Checkout은 정상 처리됐고, 존재하지 않는 Checkout은 상태를 바꾸지 않았다. 같은 방문자의 게스트 Checkout은 앞선 실험에서 정상 이전됐다. 마지막에 새로 띄운 환경에서는 기본 익명 권한 때문에 같은 게스트 데이터 준비 과정을 반복할 수 없었다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>CVE-2023-32065와 비교했다</h2>
+      <p>같은 Checkout을 다룬 기존 공지도 살펴봤다. CVE-2023-32065에서 벤더가 설명한 영향은 합계 API를 통한 Checkout 상세 합계 노출이다. 이번 기록에서 확인한 변화는 로그인 과정에서 새 Checkout이 다른 고객의 소유로 만들어지고 원본이 삭제된 것이었다. 두 기록에서 확인된 영향과 권한 검사가 일어나는 지점이 달랐다. <a class="blog-inline-link" href="https://github.com/oroinc/orocommerce/security/advisories/GHSA-88g2-xgh9-4ph2" target="_blank" rel="noopener noreferrer">CVE-2023-32065 벤더 공지 ↗</a></p>
+    </section>
+
+    <section class="blog-section">
+      <h2>수정된 코드에서는 이전 가능 여부를 먼저 확인한다</h2>
+      <p>비공개로 제보한 뒤 공개된 BB-27963을 읽었다. 수정된 로그인 리스너는 Checkout을 찾은 뒤 <code>isCheckoutAdoptable()</code>도 통과해야 소유권을 다룬다. 조건문에서 달라진 부분을 나란히 보면 다음과 같다. <a class="blog-inline-link" href="https://github.com/oroinc/orocommerce/commit/edad91fd4d1083277c34392103c3d3b2c3f9423a" target="_blank" rel="noopener noreferrer">BB-27963 수정 커밋 ↗</a></p>
+      <div class="code-compare">
+        <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>7.0.4 / 이전</span><span class="code-lang">PHP</span></div>
+        <pre><code><span class="code-key">if</span> (!$checkout) {
+    <span class="code-key">return</span>;
+}</code></pre>
+      </div>
+        <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>BB-27963 / 이후</span><span class="code-lang">PHP</span></div>
+        <pre><code><span class="code-key">if</span> (!$checkout || !$this-&gt;<span class="code-good">isCheckoutAdoptable</span>($checkout, $user, $event-&gt;getRequest())) {
+    
+    <span class="code-key">return</span>;
+}</code></pre>
+      </div>
+      </div>
+      <p>이미 본인 소유인 Checkout은 계속 진행할 수 있다. 다른 일반 고객의 Checkout은 거절하고, 게스트 Checkout은 현재 방문자 세션과 일치하는지 확인한다. 로그인 성공 후 Checkout을 다시 다루는 경로와 신규 가입 때 이전하는 경로에도 검사가 추가됐다.</p>
+      <p>커밋에는 다른 고객의 Checkout이 로그인 뒤에도 접근 불가능하고 원래 소유자에게 남아 있어야 한다는 회귀 테스트가 있다. 내가 직접 실행해 확인한 범위는 7.0.4까지다. 수정본에 대한 설명은 공개 커밋과 거기에 포함된 테스트 코드를 읽은 결과다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>어디까지 영향이 있었나</h2>
+      <p>확인한 영향은 다른 고객이 담은 상품의 노출, Checkout 소유권 변경, 원래 Checkout 삭제였다. 검증에는 일반 고객 계정과 대상 Checkout ID가 필요했다. 대상 ID를 얻을 수 있는 별도 취약점은 이 조사에서 확인하지 못했다. 결제 정보나 실제 주문 완료도 검증 범위에 포함되지 않았다.</p>
+      <p>CVSS 4.0은 제보 기록에 남긴 <strong>6.1 (Medium)</strong> 자체 평가다. 벤더가 부여한 점수는 아니다. 벡터는 처음 기록한 그대로 옮겼다.</p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>FIRST CVSS v4.0 / 자체 평가</span><span class="code-lang">VECTOR</span></div>
+        <pre><code><span class="code-key">CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:H/VA:L/SC:N/SI:N/SA:N</span></code></pre>
+      </div>
+    </section>
+
+    <section class="blog-section">
+      <h2>다음에 비슷한 코드를 읽을 때</h2>
+      <p>기억에 남은 건 첫 확인에서 <code>403</code>이 나왔다는 점이다. 당시에는 페이지의 권한 검사가 맞게 동작했다. 로그인 전후의 Checkout과 Shopping List를 따로 비교하고 나서야, 권한 검사가 참조하는 소유자가 어디에서 바뀌었는지 설명할 수 있었다.</p>
+      <p>이후 비슷한 기능을 보면 접근 권한을 검사하는 곳과 그 검사에 쓰이는 소유권을 바꾸는 곳을 함께 찾아보게 됐다. 로그인이나 가입처럼 계정과 객체의 관계가 바뀌는 순간이 그 출발점이다.</p>
+    </section>
+
+    <div class="blog-links"><a href="index.html#bounty">← Security Vulnerability Research로 돌아가기</a></div>
+  </article>
+</main>
+<footer class="footer simple-project-footer"><div class="wrap"><div class="footer-links"><a href="index.html#bounty">← 목록으로</a></div></div></footer>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="favicon.svg?v=20261014-small-head" type="image/svg+xml" sizes="any">
+  <meta name="description" content="HortusFox AdminController CSRF 분석 기록">
+  <title>CVE-2026-135387 — SLHR</title>
+  <link rel="stylesheet" href="styles.css?v=20261116-vscode">
+</head>
+<body class="blog-page bounty-note research-note">
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="index.html">SLHR/<b>ARCHIVE</b></a>
+    <nav class="nav" aria-label="문서 이동"><a href="index.html#bounty">Security Vulnerability Research</a><a href="bounty-hortusfox-sqli.html?v=hortusfox-cve">이전 기록</a></nav>
+    <div class="header-meta">CVE-2026-135387</div>
+  </div>
+</header>
+
+<main class="blog-shell">
+  <a class="blog-back" href="index.html#bounty">← Security Vulnerability Research</a>
+
+  <article class="blog-article">
+    <header class="blog-heading">
+      <div class="blog-label">05 / Security Vulnerability Research · 2026.10.03</div>
+      <h1>CVE-2026-135387</h1>
+      <p>HortusFox · 관리자 CSRF 검증 누락과 SameSite</p>
+    </header>
+
+    <dl class="blog-properties">
+      <div><dt>대상</dt><dd>HortusFox &lt; 6.2</dd></div>
+      <div><dt>심각도</dt><dd><span class="blog-high">High</span> · CVSS 3.1 · 7.1</dd></div>
+      <div><dt>취약점</dt><dd>Missing CSRF Validation</dd></div>
+      <div><dt>분류</dt><dd>CWE-352 · CWE-650</dd></div>
+      <div><dt>상태</dt><dd>공개 · v6.2에서 보고된 GET 경로 완화</dd></div>
+      <div><dt>어드바이저리</dt><dd><a class="blog-inline-link" href="https://github.com/danielbrendel/hortusfox-web/security/advisories/GHSA-pjvc-wpc6-wf73" target="_blank" rel="noopener noreferrer">GHSA-pjvc-wpc6-wf73 ↗</a></dd></div>
+      <div><dt>Reporter</dt><dd>SLRHR</dd></div>
+    </dl>
+
+    <section class="blog-section">
+      <h2>폼에 토큰이 있어서 서버도 확인하는 줄 알았다</h2>
+      <p>관리자 기능을 읽다가 값을 바꾸는 라우트가 <code>ANY</code>로 등록된 것을 봤다. 설정 토글뿐 아니라 사용자나 API 키를 관리하는 기능도 포함돼 있었다. 화면의 폼에는 <code>@csrf</code>가 있어서, 그 값이 요청을 받는 시점에 어디서 검사되는지 따라갔다.</p>
+      <p><code>routes.php</code>에서 <code>AdminController</code>까지 읽은 뒤 Plants, Tasks, User 쪽과 비교했다. 다른 컨트롤러에서 사용하는 Asatru의 <code>PostValidator</code> 호출이 조사한 관리자 변경 기능에는 없었다. 관리자 로그인 여부는 확인됐지만, 로그인한 브라우저가 보낸 변경 요청에 대해 토큰을 확인하는 단계가 빠져 있었다.</p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>Asatru PostValidator / 토큰 검사 조건 발췌</span><span class="code-lang">PHP</span></div>
+        <pre tabindex="0"><code><span class="code-key">if</span> (
+    (!isset($_POST[&#x27;csrf_token&#x27;])) ||
+    ($_POST[&#x27;csrf_token&#x27;] !== $_SESSION[&#x27;csrf_token&#x27;])
+) {
+
+}</code></pre>
+      </div>
+      <p>위는 프레임워크에서 제출 토큰과 세션의 토큰을 비교하는 조건이다. 보호하려는 상태 변경 함수가 이 검증을 실제로 호출하는지가 중요했다.</p>
+    </section>
+
+    <section class="blog-section">
+      <h2>서버 쪽 누락과 브라우저 동작을 따로 확인했다</h2>
+      <p>로컬 Docker 환경에서 실제 Chromium으로 관리자 로그인을 했다. 먼저 같은 출처에서 토큰이 없는 요청이 서버에서 거절되는지 확인했다. 그다음 브라우저가 다른 사이트에서 발생한 요청에 세션 쿠키를 포함하는 조건을 비교했다. 페이지 응답만 보고 판단하기 어려워 DB의 API 키 수나 테스트 사용자 상태를 전후로 확인했다.</p>
+      <div role="region" aria-label="Chromium 실험 결과" tabindex="0" style="overflow-x:auto">
+        <table style="width:100%;min-width:460px;border-spacing:0.65em;text-align:left">
+          <caption>로컬 검증에서 확인한 상태 변화</caption>
+          <thead><tr><th scope="col">비교한 조건</th><th scope="col">DB 변화</th><th scope="col">결과</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">같은 출처 · 토큰 없음</th><td>API 키 0 → 1</td><td>실행</td></tr>
+            <tr><th scope="row">다른 사이트 · 최상위 탐색</th><td>API 키 1 → 2</td><td>실행</td></tr>
+            <tr><th scope="row">다른 사이트 · 이미지 요청</th><td>API 키 2 → 2</td><td>미실행</td></tr>
+            <tr><th scope="row">다른 사이트 · fetch</th><td>API 키 2 → 2</td><td>미실행</td></tr>
+            <tr><th scope="row">교차 사이트 POST · 새 세션</th><td>테스트 사용자 권한 변경</td><td>실행</td></tr>
+            <tr><th scope="row">교차 사이트 POST · 세션 쿠키가 오래된 조건</th><td>권한 변화 없음</td><td>미실행</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="blog-section">
+      <h2>SameSite가 요청을 모두 같은 방식으로 처리하지 않았다</h2>
+      <p>내가 사용한 환경에서는 명시적인 SameSite 속성이 없는 쿠키에 Chromium의 기본 Lax 동작이 적용됐다. 최상위 GET 탐색과 페이지 안의 이미지나 fetch는 쿠키가 포함되는 조건이 달랐다. POST 실험도 세션 상태에 따라 관찰 결과가 달랐고, 그 차이를 테스트 환경의 기본 쿠키 정책과 함께 기록했다. 이 결과를 모든 브라우저나 모든 쿠키 설정에 그대로 적용할 수는 없다. <a class="blog-inline-link" href="https://www.chromium.org/updates/same-site/faq/" target="_blank" rel="noopener noreferrer">Chromium SameSite 문서 ↗</a></p>
+      <p>관리자 상태를 바꿀 수 있는 문제는 CSRF 자체로도 성립한다. 그중 한 설정 기능에서 확인한 SQL 식별자 검증 누락과의 관계는 별도 글에 정리했다. <a class="blog-inline-link" href="bounty-hortusfox-sqli.html?v=hortusfox-cve">관련 연구 · CVE-2026-134034 ↗</a></p>
+    </section>
+
+    <section class="blog-section">
+      <h2>POST 전환으로 확인할 수 있는 수정 범위</h2>
+      <p>공개 커밋 두 개에서 관리자 상태 변경에 쓰이던 라우트의 <code>ANY</code>가 <code>POST</code>로 바뀌었다. 관련 화면에서도 해당 호출에 POST를 사용하도록 바꿨다. <a class="blog-inline-link" href="https://github.com/danielbrendel/hortusfox-web/commit/a0dd6472c45e3fe877493a7458090d20d318db45" target="_blank" rel="noopener noreferrer">수정 커밋 a0dd647 ↗</a> · <a class="blog-inline-link" href="https://github.com/danielbrendel/hortusfox-web/commit/5df2ee0897a887b1cd64529064153256d7ffd1de" target="_blank" rel="noopener noreferrer">수정 커밋 5df2ee0 ↗</a></p>
+      <div class="code-compare">
+        <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>AdminController 라우트 / 변경 전</span><span class="code-lang">TEXT</span></div>
+        <pre tabindex="0"><code><span class="code-bad">ANY</span>   상태 변경 라우트에서 GET도 허용</code></pre>
+      </div>
+        <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>AdminController 라우트 / 공개 변경</span><span class="code-lang">TEXT</span></div>
+        <pre tabindex="0"><code><span class="code-good">POST</span>  해당 상태 변경 라우트에서 GET 제외
+<span class="code-key">호출부</span>  프런트엔드에서도 POST 사용</code></pre>
+      </div>
+      </div>
+      <p>공식 CVE 레코드의 영향 범위는 6.2 미만이다. 공개 기록으로 확인되는 6.2의 변경은 보고된 GET 경로에 대한 완화다. 메서드 제한은 그 경로를 줄이지만 요청 의도를 확인하는 토큰 검사까지 대신해 주지는 않는다. 관리자 상태 변경 처리를 검토할 때는 메서드와 서버의 토큰 검증을 각각 확인해야 한다.</p>
+      <div class="blog-code code-window">
+        <div class="blog-code-head"><span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>공식 CVE 레코드</span><span class="code-lang">CVSS 3.1</span></div>
+        <pre tabindex="0"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:H/A:N</code></pre>
+      </div>
+    </section>
+
+    <div class="blog-links">
+      <a href="index.html#bounty">← Security Vulnerability Research</a>
+      <a class="blog-inline-link" href="https://www.cve.org/CVERecord?id=CVE-2026-135387" target="_blank" rel="noopener noreferrer">공식 CVE 레코드 ↗</a>
+      <a class="blog-inline-link" href="https://github.com/danielbrendel/hortusfox-web/security/advisories/GHSA-pjvc-wpc6-wf73" target="_blank" rel="noopener noreferrer">GitHub Advisory ↗</a>
+      <a href="bounty-hortusfox-sqli.html?v=hortusfox-cve">관련 연구 · CVE-2026-134034 ↗</a>
+    </div>
+  </article>
+</main>
+
+<footer class="footer simple-project-footer"><div class="wrap"><div class="footer-links"><a href="index.html#bounty">← 목록으로</a></div></div></footer>
+</body>
+</html>
