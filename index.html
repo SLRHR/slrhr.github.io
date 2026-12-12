@@ -405,6 +405,102 @@ html:has(#bounty:target) main > .section{content-visibility:visible}
 @media(max-width:640px){#bounty:target{scroll-margin-top:0;padding-top:24px}}
 
 </style>
+<style>
+.hero-v2 {
+  background: radial-gradient(ellipse 42% 70% at 75% 50%, #baff0010, transparent);
+}
+.hero-v2::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#d7eeb62b .8px, transparent 1px) center / 21px 21px;
+  mask-image: radial-gradient(ellipse 55% 70% at 76% 48%, black, transparent);
+  pointer-events: none;
+}
+.hero-v2 .hero-kicker { color: var(--signal); letter-spacing: .16em; }
+.hero-v2 .hero-kicker::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 15px #c7ff0077;
+}
+.hero-v2 .hero-name { line-height: .94 !important; height: 1.88em; }
+.hero-v2 .hero-line { height: .94em; }
+.hero-v2 h1 .outline { -webkit-text-stroke: 1.3px #c2c5bb; }
+.hero-space .profile-orbit { position: relative; isolation: isolate; }
+.hero-space .profile-orbit::after {
+  content: "";
+  position: absolute;
+  inset: -3%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#d5ecaa66 0 .22deg, transparent .22deg 3deg);
+  mask-image: radial-gradient(closest-side, transparent 98%, black 98%);
+  pointer-events: none;
+}
+.hero-space .profile-core { box-shadow: 0 0 68px #bfff001c; }
+.archive-links { display: flex; align-items: center; gap: 28px; margin-top: 44px; }
+.archive-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font: 600 12px/1.2 var(--mono);
+  padding-block: 14px;
+  transition: color .2s, background .2s;
+}
+.archive-links a:first-child { background: var(--signal); color: #101208; padding-inline: 19px; border-radius: 4px; }
+.archive-links a:first-child:hover { background: #efffc0; }
+.archive-links a:last-child:hover { color: var(--signal); }
+.archive-links span { font-size: 16px; }
+.header-row .header-contact { border-radius: 4px; border-color: #52564a; }
+.section-head .eyebrow { color: var(--signal); }
+:is(.bounty-entry,.ctf-row-action):is(:hover,:focus-visible) { box-shadow: inset 2px 0 var(--signal); background: linear-gradient(90deg,#c7ff000c,transparent); }
+@media(max-width:980px) {
+  .hero-v2 .hero-v2-grid { padding-block: 10px 44px; gap: 12px; }
+  .hero-v2 .hero-copy-block { padding-block: 46px 20px; }
+  .hero-v2 .hero-space { min-height: 0; width: min(86%,420px); }
+  .hero-v2::before { mask-image: radial-gradient(ellipse 80% 46% at 50% 72%, black, transparent); }
+  .archive-links { margin-top: 30px; gap: 20px; }
+}
+@media(max-width:640px) {
+  .hero-v2 .hero-name { font-size: min(13vw,72px) !important; }
+  .archive-links a { font-size: 11px; gap: 8px; }
+}
+.hero.hero-v2 {
+  padding-bottom: 0 !important;
+  background: radial-gradient(ellipse 40% 64% at 75% 44%, #a3cf1420, transparent), #090a09;
+}
+.hero-v2 .hero-v2-grid { min-height: calc(100svh - 72px); }
+.hero-v2 .hero-copy-block { min-width: 0; padding-block: 54px; }
+.hero-v2 .hero-name { font-size: min(5.9vw, 91px) !important; }
+.hero-v2 h1 .outline { color: #d9dfcd; -webkit-text-stroke: 0; }
+.hero-v2 #type-song { color: var(--signal); }
+.hero-v2 .hero-kicker { color: #e4e6de; font: 600 12px/1.5 var(--mono); }
+.hero-v2 .hero-space { min-height: 0; aspect-ratio: auto; padding: 42px 0; }
+.hero-space .profile-orbit { width: min(86%, 54svh, 490px); }
+.hero-space .profile-orbit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 32deg, transparent 76%, #c7ff0018 99.8%, #d3ff5688 100%);
+  mask-image: radial-gradient(closest-side, transparent 47%, black 48%);
+  animation: orbitText 22s linear infinite;
+}
+.hero-space .profile-orbit:hover::before { animation-play-state: paused; }
+.hero-space .profile-ring text { fill: #e2e9d9; }
+.hero-space .profile-core { border-color: #baf02d66; }
+@media(max-width:980px) {
+  .hero-v2 .hero-v2-grid { min-height: auto; padding-block: 0; }
+  .hero-v2 .hero-name { font-size: min(13vw,88px) !important; }
+  .hero-v2 .hero-copy-block { padding: 52px 0 0; }
+  .hero-v2 .hero-space { padding: 24px 0 40px; }
+  .hero-space .profile-orbit { width: min(92%,350px); }
+}
+
+@media(prefers-reduced-motion: reduce) {
+  .hero-space .profile-orbit::before { animation: none; }
+}
+</style>
 </head>
 <body>
 <div class="scroll-progress" aria-hidden="true"><span></span></div>
@@ -427,6 +523,10 @@ html:has(#bounty:target) main > .section{content-visibility:visible}
         <span class="hero-line"><span id="type-song" data-type-text="SONG">SONG</span></span>
         <span class="hero-line"><span id="type-hyeongrok" class="outline" data-type-text="HYEONGROK">HYEONGROK</span></span>
       </h1>
+      <nav class="archive-links" aria-label="Quick links">
+        <a href="#bounty">View research <span aria-hidden="true">↓</span></a>
+        <a href="https://github.com/SLRHR" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
     </div>
 
     <div class="hero-space">
